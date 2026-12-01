@@ -8,6 +8,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Pencil,
   Search,
   Trash2,
   Eye,
@@ -20,6 +21,7 @@ interface FeedbackHistoryProps {
   feedbacks: Feedback[];
   loading: boolean;
   onSelect: (feedback: Feedback) => void;
+  onEdit: (feedback: Feedback) => void;
   onToggleStatus: (feedback: Feedback) => Promise<void>;
   onDelete: (feedback: Feedback) => Promise<void>;
   onNotify: (message: string, type?: 'success' | 'error') => void;
@@ -46,6 +48,7 @@ export function FeedbackHistory({
   feedbacks,
   loading,
   onSelect,
+  onEdit,
   onToggleStatus,
   onDelete,
   onNotify,
@@ -291,6 +294,16 @@ export function FeedbackHistory({
                     >
                       <Eye className="h-3.5 w-3.5" />
                       Xem
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onEdit(fb)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50"
+                      title="Chỉnh sửa feedback"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Sửa
                     </button>
 
                     <button

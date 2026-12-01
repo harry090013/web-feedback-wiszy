@@ -7,6 +7,7 @@ import {
   Copy,
   FileDown,
   FileText,
+  Pencil,
   Trash2,
   X,
   Check,
@@ -22,6 +23,7 @@ import {
 interface FeedbackDetailModalProps {
   feedback: Feedback | null;
   onClose: () => void;
+  onEdit: (feedback: Feedback) => void;
   onToggleStatus: (feedback: Feedback) => Promise<void>;
   onDelete: (feedback: Feedback) => Promise<void>;
   onPreviewImage: (url: string, name: string) => void;
@@ -45,6 +47,7 @@ function formatDateTime(iso: string): string {
 export function FeedbackDetailModal({
   feedback,
   onClose,
+  onEdit,
   onToggleStatus,
   onDelete,
   onPreviewImage,
@@ -228,19 +231,30 @@ export function FeedbackDetailModal({
 
         {/* Footer actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 bg-zinc-50/60 px-6 py-3.5">
-          <button
-            type="button"
-            onClick={handleDeleteClick}
-            disabled={deleting}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-          >
-            {deleting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Trash2 className="h-3.5 w-3.5" />
-            )}
-            Xóa
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onEdit(feedback)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Sửa
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              disabled={deleting}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            >
+              {deleting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              Xóa
+            </button>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button

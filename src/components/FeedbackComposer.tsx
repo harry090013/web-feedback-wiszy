@@ -6,6 +6,7 @@ import {
   FileText,
   ImagePlus,
   Loader2,
+  Pencil,
   Plus,
   Save,
   Trash2,
@@ -20,7 +21,7 @@ import {
   MODULE_OPTIONS,
   PRIORITY_LABELS,
 } from '@/types/feedback';
-import { createFeedback } from '@/lib/storage';
+import { createFeedback, updateFeedback } from '@/lib/storage';
 import {
   ExportableFeedback,
   exportFeedbackToPdf,
@@ -28,7 +29,10 @@ import {
 } from '@/lib/export';
 
 interface FeedbackComposerProps {
+  editingFeedback?: Feedback | null;
   onCreated: (feedback: Feedback) => void;
+  onUpdated?: (feedback: Feedback) => void;
+  onCancelEdit?: () => void;
   onPreviewImage: (url: string, name: string) => void;
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
@@ -48,17 +52,45 @@ function createEmptyIssue(initialId?: string): DraftIssue {
   };
 }
 
+function feedbackToDraftIssues(feedback: Feedback): DraftIssue[] {
+  if (!feedback.issues || feedback.issues.length === 0) {
+    return [createEmptyIssue('initial-issue-1')];
+  }
+  return feedback.issues.map((issue) => ({
+    id: issue.id,
+    description: issue.description,
+    images: issue.images.map((img) => ({
+      id: img.id,
+      previewUrl: img.url,
+      existingUrl: img.url,
+      name: img.name,
+      storagePath: img.storagePath,
+    })),
+  }));
+}
+
 export function FeedbackComposer({
+  editingFeedback = null,
   onCreated,
+  onUpdated,
+  onCancelEdit,
   onPreviewImage,
   onNotify,
 }: FeedbackComposerProps) {
-  const [title, setTitle] = useState('');
-  const [moduleName, setModuleName] = useState<string>(MODULE_OPTIONS[0]);
-  const [priority, setPriority] = useState<FeedbackPriority>('medium');
-  const [issues, setIssues] = useState<DraftIssue[]>(() => [
-    createEmptyIssue('initial-issue-1'),
-  ]);
+  const isEditing = Boolean(editingFeedback);
+
+  const [title, setTitle] = useState(editingFeedback?.title ?? '');
+  const [moduleName, setModuleName] = useState<string>(
+    editingFeedback?.module ?? MODULE_OPTIONS[0]
+  );
+  const [priority, setPriority] = useState<FeedbackPriority>(
+    editingFeedback?.priority ?? 'medium'
+  );
+  const [issues, setIssues] = useState<DraftIssue[]>(() =>
+    editingFeedback
+      ? feedbackToDraftIssues(editingFeedback)
+      : [createEmptyIssue('initial-issue-1')]
+  );
   const [dragOverIssueId, setDragOverIssueId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState<'word' | 'pdf' | null>(null);
@@ -197,8 +229,8 @@ export function FeedbackComposer({
     title: title.trim() || 'Báo cáo lỗi Wiszy',
     module: moduleName,
     priority,
-    status: 'open',
-    createdAt: new Date().toISOString(),
+    status: editingFeedback?.status ?? 'open',
+    createdAt: editingFeedback?.createdAt ?? new Date().toISOString(),
     issues: issues
       .filter((i) => i.description.trim() || i.images.length > 0)
       .map((i) => ({
@@ -217,15 +249,26 @@ export function FeedbackComposer({
       const cleanedIssues = issues.filter(
         (item) => item.description.trim().length > 0 || item.images.length > 0
       );
-      const saved = await createFeedback({
-        title: title.trim(),
-        module: moduleName,
-        priority,
-        issues: cleanedIssues,
-      });
-      onCreated(saved);
-      resetForm();
-      onNotify('Đã lưu feedback thành công');
+      if (editingFeedback) {
+        const updated = await updateFeedback(editingFeedback, {
+          title: title.trim(),
+          module: moduleName,
+          priority,
+          issues: cleanedIssues,
+        });
+        onUpdated?.(updated);
+        onNotify('Đã cập nhật feedback thành công');
+      } else {
+        const saved = await createFeedback({
+          title: title.trim(),
+          module: moduleName,
+          priority,
+          issues: cleanedIssues,
+        });
+        onCreated(saved);
+        resetForm();
+        onNotify('Đã lưu feedback thành công');
+      }
     } catch (err) {
       console.error(err);
       onNotify(
@@ -259,6 +302,33 @@ export function FeedbackComposer({
 
   return (
     <div className="space-y-6">
+      {/* Edit Mode Banner */}
+      {isEditing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-300 bg-zinc-100/80 px-5 py-3">
+          <div className="flex items-center gap-2.5 text-xs text-zinc-800">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-zinc-900 text-white">
+              <Pencil className="h-3 w-3" />
+            </span>
+            <div>
+              <p className="font-semibold text-zinc-900">
+                Đang chỉnh sửa feedback đã lưu
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                Bạn có thể sửa tiêu đề, thêm/bớt lỗi hoặc cập nhật hình ảnh đính kèm.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelEdit}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50"
+          >
+            <X className="h-3.5 w-3.5" />
+            Hủy chỉnh sửa
+          </button>
+        </div>
+      )}
+
       {/* General Info Card */}
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
         <div className="space-y-4">
@@ -480,19 +550,31 @@ export function FeedbackComposer({
             <strong className="font-semibold text-zinc-900">{issues.length}</strong> lỗi •{' '}
             <strong className="font-semibold text-zinc-900">{totalImages}</strong> ảnh
           </span>
-          {(title || totalImages > 0 || issues.some((i) => i.description)) && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="inline-flex items-center gap-1 text-zinc-400 transition hover:text-zinc-700"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Làm mới
-            </button>
-          )}
+          {!isEditing &&
+            (title || totalImages > 0 || issues.some((i) => i.description)) && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="inline-flex items-center gap-1 text-zinc-400 transition hover:text-zinc-700"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Làm mới
+              </button>
+            )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isEditing && (
+            <button
+              type="button"
+              onClick={onCancelEdit}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-600 transition hover:border-zinc-400 hover:bg-zinc-50 disabled:opacity-50"
+            >
+              Hủy
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => handleExport('word')}
@@ -532,7 +614,11 @@ export function FeedbackComposer({
             ) : (
               <Save className="h-3.5 w-3.5" />
             )}
-            {saving ? 'Đang lưu...' : 'Lưu Feedback'}
+            {saving
+              ? 'Đang lưu...'
+              : isEditing
+                ? 'Lưu thay đổi'
+                : 'Lưu Feedback'}
           </button>
         </div>
       </section>

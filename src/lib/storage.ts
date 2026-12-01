@@ -332,6 +332,142 @@ export async function createFeedback(input: SaveFeedbackInput): Promise<Feedback
   return newFeedback;
 }
 
+export async function updateFeedback(
+  existing: Feedback,
+  input: SaveFeedbackInput
+): Promise<Feedback> {
+  const supabase = getSupabaseClient();
+  const now = new Date().toISOString();
+
+  if (supabase) {
+    const { error: fbError } = await supabase
+      .from('feedbacks')
+      .update({
+        title: input.title.trim(),
+        module: input.module,
+        priority: input.priority,
+      })
+      .eq('id', existing.id);
+
+    if (fbError) {
+      throw new Error(`Không thể cập nhật feedback: ${fbError.message}`);
+    }
+
+    const preparedIssues = await uploadImagesToSupabase(
+      existing.id,
+      input.issues
+    );
+
+    // Best-effort cleanup of removed images from Supabase Storage
+    const keptPaths = new Set(
+      preparedIssues
+        .flatMap((issue) => issue.images)
+        .map((img) => img.storagePath)
+        .filter((p): p is string => Boolean(p))
+    );
+    const removedPaths = existing.issues
+      .flatMap((issue) => issue.images)
+      .map((img) => img.storagePath)
+      .filter((p): p is string => typeof p === 'string' && p.length > 0 && !keptPaths.has(p));
+
+    if (removedPaths.length > 0) {
+      await supabase.storage.from(STORAGE_BUCKET).remove(removedPaths);
+    }
+
+    // Replace issues list for this feedback
+    const { error: deleteIssuesError } = await supabase
+      .from('feedback_issues')
+      .delete()
+      .eq('feedback_id', existing.id);
+
+    if (deleteIssuesError) {
+      throw new Error(
+        `Không thể cập nhật danh sách lỗi: ${deleteIssuesError.message}`
+      );
+    }
+
+    if (preparedIssues.length > 0) {
+      const { error: insertIssuesError } = await supabase
+        .from('feedback_issues')
+        .insert(
+          preparedIssues.map((item) => ({
+            feedback_id: existing.id,
+            order_index: item.orderIndex,
+            description: item.description,
+            images: item.images,
+          }))
+        );
+
+      if (insertIssuesError) {
+        throw new Error(
+          `Không thể lưu danh sách lỗi mới: ${insertIssuesError.message}`
+        );
+      }
+    }
+
+    const { data: fullRow, error: fetchError } = await supabase
+      .from('feedbacks')
+      .select(
+        `
+        id, title, module, priority, status, created_at, updated_at,
+        feedback_issues (id, feedback_id, order_index, description, images)
+      `
+      )
+      .eq('id', existing.id)
+      .single();
+
+    if (fetchError || !fullRow) {
+      throw new Error(
+        `Không thể đọc lại feedback vừa cập nhật: ${fetchError?.message}`
+      );
+    }
+
+    return mapSupabaseFeedback(fullRow as unknown as SupabaseFeedbackRow);
+  }
+
+  // Local IndexedDB fallback
+  const issues: FeedbackIssue[] = [];
+  for (let i = 0; i < input.issues.length; i++) {
+    const draft = input.issues[i];
+    const images: IssueImage[] = [];
+    for (const img of draft.images) {
+      const url = img.file
+        ? await fileToDataUrl(img.file)
+        : img.existingUrl || img.previewUrl;
+      images.push({
+        id: img.id,
+        url,
+        name: img.name,
+      });
+    }
+    issues.push({
+      id: draft.id || generateId(),
+      orderIndex: i,
+      description: draft.description.trim(),
+      images,
+    });
+  }
+
+  const updatedFeedback: Feedback = {
+    ...existing,
+    title: input.title.trim(),
+    module: input.module,
+    priority: input.priority,
+    updatedAt: now,
+    issues,
+  };
+
+  const db = await openLocalDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(updatedFeedback);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
+  return updatedFeedback;
+}
+
 export async function updateFeedbackStatus(
   id: string,
   status: FeedbackStatus

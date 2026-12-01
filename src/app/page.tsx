@@ -6,6 +6,7 @@ import {
   Cloud,
   HardDrive,
   History,
+  Pencil,
   PlusCircle,
   AlertCircle,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export default function HomePage() {
   const [selectedFeedbackId, setSelectedFeedbackId] = useState<string | null>(
     null
   );
+  const [editingFeedback, setEditingFeedback] = useState<Feedback | null>(null);
   const [previewImage, setPreviewImage] = useState<{
     url: string;
     name: string;
@@ -82,6 +84,31 @@ export default function HomePage() {
     setFeedbacks((prev) => [newFeedback, ...prev]);
     setActiveTab('history');
     setSelectedFeedbackId(newFeedback.id);
+  };
+
+  const handleStartEdit = (fb: Feedback) => {
+    setSelectedFeedbackId(null);
+    setEditingFeedback(fb);
+    setActiveTab('create');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleUpdated = (updatedFeedback: Feedback) => {
+    setFeedbacks((prev) =>
+      prev.map((item) =>
+        item.id === updatedFeedback.id ? updatedFeedback : item
+      )
+    );
+    setEditingFeedback(null);
+    setActiveTab('history');
+    setSelectedFeedbackId(updatedFeedback.id);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingFeedback(null);
+    setActiveTab('history');
   };
 
   const handleToggleStatus = async (fb: Feedback) => {
@@ -162,20 +189,37 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-4xl gap-1 px-4 sm:px-6">
           <button
             type="button"
-            onClick={() => setActiveTab('create')}
+            onClick={() => {
+              if (activeTab === 'history' && editingFeedback) {
+                setEditingFeedback(null);
+              }
+              setActiveTab('create');
+            }}
             className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition ${
               activeTab === 'create'
                 ? 'border-zinc-900 text-zinc-900'
                 : 'border-transparent text-zinc-500 hover:text-zinc-800'
             }`}
           >
-            <PlusCircle className="h-3.5 w-3.5" />
-            Tạo Feedback mới
+            {editingFeedback && activeTab === 'create' ? (
+              <>
+                <Pencil className="h-3.5 w-3.5" />
+                Đang chỉnh sửa
+              </>
+            ) : (
+              <>
+                <PlusCircle className="h-3.5 w-3.5" />
+                Tạo Feedback mới
+              </>
+            )}
           </button>
 
           <button
             type="button"
-            onClick={() => setActiveTab('history')}
+            onClick={() => {
+              setEditingFeedback(null);
+              setActiveTab('history');
+            }}
             className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition ${
               activeTab === 'history'
                 ? 'border-zinc-900 text-zinc-900'
@@ -197,7 +241,11 @@ export default function HomePage() {
       <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
         {activeTab === 'create' ? (
           <FeedbackComposer
+            key={editingFeedback?.id ?? 'new'}
+            editingFeedback={editingFeedback}
             onCreated={handleCreated}
+            onUpdated={handleUpdated}
+            onCancelEdit={handleCancelEdit}
             onPreviewImage={(url, name) => setPreviewImage({ url, name })}
             onNotify={showToast}
           />
@@ -206,10 +254,14 @@ export default function HomePage() {
             feedbacks={feedbacks}
             loading={loading}
             onSelect={(fb) => setSelectedFeedbackId(fb.id)}
+            onEdit={handleStartEdit}
             onToggleStatus={handleToggleStatus}
             onDelete={handleDelete}
             onNotify={showToast}
-            onCreateNew={() => setActiveTab('create')}
+            onCreateNew={() => {
+              setEditingFeedback(null);
+              setActiveTab('create');
+            }}
           />
         )}
       </main>
@@ -218,6 +270,7 @@ export default function HomePage() {
       <FeedbackDetailModal
         feedback={selectedFeedback}
         onClose={() => setSelectedFeedbackId(null)}
+        onEdit={handleStartEdit}
         onToggleStatus={handleToggleStatus}
         onDelete={handleDelete}
         onPreviewImage={(url, name) => setPreviewImage({ url, name })}
